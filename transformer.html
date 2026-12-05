@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>动态 Transformer 架构互动演示</title>
+  <!-- 加载 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 加载 Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* 数据流动虚线动画 */
+    @keyframes flowDash {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+    .animate-flow {
+      stroke-dasharray: 6 6;
+      animation: flowDash 0.8s linear infinite;
+    }
+    /* 激活模块呼吸发光 */
+    @keyframes pulseGlowOrange {
+      0%, 100% { filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.55)); }
+      50% { filter: drop-shadow(0 0 16px rgba(249, 115, 22, 0.95)); }
+    }
+    @keyframes pulseGlowGreen {
+      0%, 100% { filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.55)); }
+      50% { filter: drop-shadow(0 0 16px rgba(34, 197, 94, 0.95)); }
+    }
+    @keyframes pulseGlowBlue {
+      0%, 100% { filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.55)); }
+      50% { filter: drop-shadow(0 0 16px rgba(59, 130, 246, 0.95)); }
+    }
+    .glow-orange { animation: pulseGlowOrange 1.6s ease-in-out infinite; }
+    .glow-green { animation: pulseGlowGreen 1.6s ease-in-out infinite; }
+    .glow-blue { animation: pulseGlowBlue 1.6s ease-in-out infinite; }
+
+    /* 自定义滚动条 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+
+  <!-- 顶部导航栏 -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 via-amber-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-orange-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            动态 Transformer 架构互动演示
+            <span class="text-xs font-normal px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Interactive Backbone</span>
+          </h1>
+          <p class="text-xs text-slate-400">直观观察序列进入、注意力混合、逐层推理、掩码防偷看、概率采样与自回归回流全过程</p>
+        </div>
+      </div>
+
+      <!-- 模式切换标签 -->
+      <div class="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/80">
+        <button id="mode-forward-btn" onclick="switchMode('forward')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow">
+          1. 单次前向推理详解
+        </button>
+        <button id="mode-autoregressive-btn" onclick="switchMode('autoregressive')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white">
+          2. 自回归逐词生成演示
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主体三栏布局 -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- 左侧：交互控制与场景面板 (3 cols) -->
+    <section class="lg:col-span-3 flex flex-col gap-4">
+      <!-- 场景选择卡片 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center justify-between">
+          <span>① 选择示例输入序列</span>
+          <span class="text-[11px] text-indigo-400">Prefix 前缀</span>
+        </h2>
+        <div class="flex flex-col gap-2" id="scenario-list">
+          <!-- 由 JS 动态渲染 -->
+        </div>
+      </div>
+
+      <!-- 播放与步进控制卡片 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">② 流程步进控制</h2>
+          <span id="step-counter-badge" class="text-xs font-mono-code px-2 py-0.5 rounded-md bg-slate-800 text-amber-400 border border-slate-700">
+            步骤 1 / 7
+          </span>
+        </div>
+
+        <!-- 进度条 -->
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mb-4">
+          <div id="step-progress-bar" class="h-full bg-gradient-to-r from-emerald-500 via-orange-500 to-indigo-500 transition-all duration-300" style="width: 14.28%"></div>
+        </div>
+
+        <!-- 控制按钮组 -->
+        <div class="grid grid-cols-2 gap-2 mb-2">
+          <button onclick="prevStep()" id="btn-prev" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium border border-slate-700 transition flex items-center justify-center gap-1.5">
+            <span>◀</span> 上一步
+          </button>
+          <button onclick="nextStep()" id="btn-next" class="px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-1.5">
+            下一步 <span>▶</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="toggleAutoPlay()" id="btn-autoplay" class="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5">
+            <span id="autoplay-icon">▶</span> <span id="autoplay-text">自动播放</span>
+          </button>
+          <button onclick="resetDemo()" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5">
+            <span>↺</span> 重置演示
+          </button>
+        </div>
+      </div>
+
+      <!-- 采样与温度参数控制卡片 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">③ 采样温度 (Temperature)</h2>
+          <span id="temp-value-label" class="text-xs font-mono-code font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+            0.30 (严谨)
+          </span>
+        </div>
+        <input id="temp-slider" type="range" min="0.1" max="1.5" step="0.1" value="0.3" oninput="updateTemperature(this.value)" class="w-full accent-orange-500 cursor-pointer mb-2" />
+        <div class="flex justify-between text-[11px] text-slate-400">
+          <span>0.1 严谨稳定 (会计/规则)</span>
+          <span>1.5 发散创意</span>
+        </div>
+        <p class="mt-2.5 text-xs text-slate-400 leading-relaxed bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/80">
+          温度越低，最高概率候选词优势越明显（近乎贪心直选）；温度越高，次高候选词获得更多被抽中的机会。
+        </p>
+      </div>
+
+      <!-- 颜色图例说明 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5">架构色块图例对照</h2>
+        <div class="space-y-2 text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3.5 h-3.5 rounded bg-emerald-500 inline-block shrink-0"></span>
+            <span class="text-slate-300"><strong class="text-emerald-400">绿色模块</strong>：逐位置独立推理通道 (Element-Wise Feed-Forward / Embedding)</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <span class="w-3.5 h-3.5 rounded bg-orange-500 inline-block shrink-0"></span>
+            <span class="text-slate-300"><strong class="text-orange-400">橙色模块</strong>：全序列注意力混合接口 (Sequence Attention Interface)</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <span class="w-3.5 h-3.5 rounded bg-indigo-500 inline-block shrink-0"></span>
+            <span class="text-slate-300"><strong class="text-indigo-400">蓝紫模块</strong>：词表映射与概率输出 (Linear + Softmax)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中间：可视化动态架构图与掩码矩阵 (5 cols) -->
+    <section class="lg:col-span-5 flex flex-col gap-4">
+      <!-- 动态架构 SVG 画布 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col items-center">
+        <div class="w-full flex items-center justify-between mb-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Transformer 动态数据流架构图</h2>
+            <p class="text-xs text-slate-400">Primary Backbone of LLMs · 实时高亮当前计算模块</p>
+          </div>
+          <span id="layer-indicator" class="text-xs font-mono-code px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">
+            堆叠层数: N×
+          </span>
+        </div>
+
+        <!-- 响应式 SVG 架构图 -->
+        <div class="w-full overflow-x-auto flex justify-center py-1">
+          <svg id="transformer-svg" viewBox="0 0 540 535" class="w-full max-w-[520px] h-auto select-none">
+            <defs>
+              <marker id="arrow-slate" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                <path d="M0,0 L0,6 L7,3 z" fill="#64748b" />
+              </marker>
+              <marker id="arrow-active" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                <path d="M0,0 L0,6 L7,3 z" fill="#f97316" />
+              </marker>
+              <marker id="arrow-loop" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                <path d="M0,0 L0,6 L7,3 z" fill="#38bdf8" />
+              </marker>
+            </defs>
+
+            <!-- 左侧功能概括标签（呼应原图绿色与橙色大色块） -->
+            <g id="side-legend-left">
+              <rect x="10" y="135" width="115" height="46" rx="10" fill="#166534" fill-opacity="0.45" stroke="#22c55e" stroke-width="1.2" />
+              <text x="67" y="154" text-anchor="middle" fill="#86efac" font-size="10" font-weight="600">Element-Wise</text>
+              <text x="67" y="168" text-anchor="middle" fill="#bbf7d0" font-size="9.5">逐词独立推理通道</text>
+
+              <rect x="10" y="212" width="115" height="54" rx="10" fill="#9a3412" fill-opacity="0.45" stroke="#f97316" stroke-width="1.2" />
+              <text x="67" y="233" text-anchor="middle" fill="#fdba74" font-size="10" font-weight="600">Sequence Attention</text>
+              <text x="67" y="248" text-anchor="middle" fill="#fed7aa" font-size="9.5">全序列信息混合接口</text>
+
+              <rect x="10" y="395" width="115" height="46" rx="10" fill="#166534" fill-opacity="0.45" stroke="#22c55e" stroke-width="1.2" />
+              <text x="67" y="414" text-anchor="middle" fill="#86efac" font-size="10" font-weight="600">Input Pathways</text>
+              <text x="67" y="428" text-anchor="middle" fill="#bbf7d0" font-size="9.5">序列向量化入口</text>
+            </g>
+
+            <!-- Encoder 左塔外框 (N×) -->
+            <g id="block-encoder-box">
+              <rect x="142" y="165" width="128" height="175" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 3" />
+              <text x="150" y="255" fill="#94a3b8" font-size="11" font-weight="700">N×</text>
+              <text x="206" y="156" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">Encoder 编码器</text>
+            </g>
+
+            <!-- Decoder 右塔外框 (N×) -->
+            <g id="block-decoder-box">
+              <rect x="292" y="120" width="150" height="235" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 3" />
+              <text x="448" y="242" fill="#94a3b8" font-size="11" font-weight="700">N×</text>
+              <text x="367" y="112" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-weight="600">Decoder 解码器</text>
+            </g>
+
+            <!-- ==================== 连接线层 ==================== -->
+            <!-- 输入到 Embedding -->
+            <line id="conn-in-emb" x1="206" y1="490" x2="206" y2="452" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+            <line id="conn-out-emb" x1="367" y1="490" x2="367" y2="452" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+
+            <!-- Embedding 到 Pos Encoding -->
+            <line id="conn-emb-pos-l" x1="206" y1="412" x2="206" y2="386" stroke="#64748b" stroke-width="2" />
+            <line id="conn-emb-pos-r" x1="367" y1="412" x2="367" y2="386" stroke="#64748b" stroke-width="2" />
+
+            <!-- Pos Encoding 到 Attention -->
+            <line id="conn-pos-att-l" x1="206" y1="362" x2="206" y2="332" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+            <line id="conn-pos-att-r" x1="367" y1="362" x2="367" y2="345" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+
+            <!-- Encoder 内部连线 -->
+            <line id="conn-enc-mid" x1="206" y1="274" x2="206" y2="236" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+
+            <!-- Encoder 到 Decoder Cross-Attention 跨塔连线 -->
+            <path id="conn-cross-enc-dec" d="M 206 176 L 206 160 L 280 160 L 280 250 L 302 250" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+
+            <!-- Decoder 内部连线 -->
+            <line id="conn-dec-1" x1="367" y1="292" x2="367" y2="268" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+            <line id="conn-dec-2" x1="367" y1="216" x2="367" y2="190" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+
+            <!-- Decoder 到 Linear & Softmax -->
+            <line id="conn-dec-linear" x1="367" y1="132" x2="367" y2="100" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+            <line id="conn-linear-soft" x1="367" y1="70" x2="367" y2="48" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-slate)" />
+
+            <!-- 自回归生成回流循环虚线 (从顶部 Softmax 回到右下角 Outputs) -->
+            <path id="conn-autoregressive-loop" d="M 432 30 L 512 30 L 512 505 L 435 505" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.35" marker-end="url(#arrow-loop)" />
+            <text id="loop-label" x="522" y="275" fill="#38bdf8" font-size="10" font-weight="600" transform="rotate(90 522 275)" text-anchor="middle" opacity="0.55">
+              自回归回流 (Autoregressive Loop)
+            </text>
+
+            <!-- ==================== 功能模块节点 ==================== -->
+
+            <!-- 底部输入文字标识 -->
+            <text x="206" y="508" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">Inputs (Prefix 前缀)</text>
+            <text x="367" y="508" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">Outputs (已生成序列)</text>
+
+            <!-- 1. Input & Output Embedding -->
+            <g id="node-embedding" class="transition-all duration-300">
+              <rect x="152" y="412" width="108" height="36" rx="8" fill="#14532d" stroke="#22c55e" stroke-width="1.8" />
+              <text x="206" y="428" text-anchor="middle" fill="#f0fdf4" font-size="10.5" font-weight="600">Input Embedding</text>
+              <text x="206" y="441" text-anchor="middle" fill="#86efac" font-size="9">词向量化 (浮点数)</text>
+
+              <rect x="313" y="412" width="108" height="36" rx="8" fill="#14532d" stroke="#22c55e" stroke-width="1.8" />
+              <text x="367" y="428" text-anchor="middle" fill="#f0fdf4" font-size="10.5" font-weight="600">Output Embedding</text>
+              <text x="367" y="441" text-anchor="middle" fill="#86efac" font-size="9">已输出词向量</text>
+            </g>
+
+            <!-- 2. Positional Encoding -->
+            <g id="node-pos" class="transition-all duration-300">
+              <circle cx="206" cy="374" r="11" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />
+              <text x="206" y="378" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="700">+</text>
+              <text x="155" y="377" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-weight="500">Pos Encoding</text>
+
+              <circle cx="367" cy="374" r="11" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />
+              <text x="367" y="378" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="700">+</text>
+              <text x="425" y="377" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-weight="500">Pos Encoding</text>
+            </g>
+
+            <!-- 3. Encoder Multi-Head Attention & Decoder Masked Multi-Head Attention -->
+            <g id="node-attention" class="transition-all duration-300">
+              <!-- Encoder Attention -->
+              <rect x="154" y="276" width="104" height="50" rx="9" fill="#7c2d12" stroke="#f97316" stroke-width="1.8" />
+              <text x="206" y="295" text-anchor="middle" fill="#fff7ed" font-size="10" font-weight="600">Multi-Head Attention</text>
+              <text x="206" y="309" text-anchor="middle" fill="#fdba74" font-size="9">全序列双向混合信息</text>
+              <rect x="166" y="315" width="80" height="12" rx="4" fill="#365314" stroke="#84cc16" stroke-width="0.8" />
+              <text x="206" y="324" text-anchor="middle" fill="#d9f99d" font-size="8">Add &amp; Norm</text>
+
+              <!-- Decoder Masked Attention -->
+              <rect x="304" y="292" width="126" height="50" rx="9" fill="#7c2d12" stroke="#f97316" stroke-width="1.8" />
+              <text x="367" y="310" text-anchor="middle" fill="#fff7ed" font-size="10" font-weight="600">Masked Attention</text>
+              <text x="367" y="323" text-anchor="middle" fill="#fdba74" font-size="9">因果掩码 · 防偷看未来</text>
+              <rect x="322" y="329" width="90" height="12" rx="4" fill="#365314" stroke="#84cc16" stroke-width="0.8" />
+              <text x="367" y="338" text-anchor="middle" fill="#d9f99d" font-size="8">Add &amp; Norm</text>
+            </g>
+
+            <!-- 4. Cross-Attention (编码器-解码器信息对齐) -->
+            <g id="node-cross-attention" class="transition-all duration-300">
+              <rect x="304" y="216" width="126" height="48" rx="9" fill="#7c2d12" stroke="#fb923c" stroke-width="1.8" />
+              <text x="367" y="234" text-anchor="middle" fill="#fff7ed" font-size="10" font-weight="600">Cross-Attention</text>
+              <text x="367" y="247" text-anchor="middle" fill="#fdba74" font-size="9">融合前文与参考输入</text>
+              <rect x="322" y="252" width="90" height="12" rx="4" fill="#365314" stroke="#84cc16" stroke-width="0.8" />
+              <text x="367" y="261" text-anchor="middle" fill="#d9f99d" font-size="8">Add &amp; Norm</text>
+            </g>
+
+            <!-- 5. Feed-Forward (逐位置独立推理通道) -->
+            <g id="node-ffn" class="transition-all duration-300">
+              <!-- Encoder FFN -->
+              <rect x="154" y="178" width="104" height="52" rx="9" fill="#14532d" stroke="#22c55e" stroke-width="1.8" />
+              <text x="206" y="197" text-anchor="middle" fill="#f0fdf4" font-size="10" font-weight="600">Feed-Forward</text>
+              <text x="206" y="210" text-anchor="middle" fill="#86efac" font-size="9">各自独立深化推理</text>
+              <rect x="166" y="216" width="80" height="12" rx="4" fill="#365314" stroke="#84cc16" stroke-width="0.8" />
+              <text x="206" y="225" text-anchor="middle" fill="#d9f99d" font-size="8">Add &amp; Norm</text>
+
+              <!-- Decoder FFN -->
+              <rect x="304" y="134" width="126" height="52" rx="9" fill="#14532d" stroke="#22c55e" stroke-width="1.8" />
+              <text x="367" y="153" text-anchor="middle" fill="#f0fdf4" font-size="10" font-weight="600">Feed-Forward</text>
+              <text x="367" y="166" text-anchor="middle" fill="#86efac" font-size="9">浓缩为隐向量序列</text>
+              <rect x="322" y="172" width="90" height="12" rx="4" fill="#365314" stroke="#84cc16" stroke-width="0.8" />
+              <text x="367" y="181" text-anchor="middle" fill="#d9f99d" font-size="8">Add &amp; Norm</text>
+            </g>
+
+            <!-- 6. Linear + Softmax 输出概率 -->
+            <g id="node-output" class="transition-all duration-300">
+              <rect x="312" y="70" width="110" height="26" rx="7" fill="#312e81" stroke="#818cf8" stroke-width="1.8" />
+              <text x="367" y="87" text-anchor="middle" fill="#e0e7ff" font-size="10" font-weight="600">Linear (词表打分)</text>
+
+              <rect x="302" y="14" width="130" height="30" rx="8" fill="#1e3a8a" stroke="#60a5fa" stroke-width="2" />
+              <text x="367" y="33" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">Softmax 输出概率</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 因果掩码矩阵可视化卡片 (Causal Mask Matrix) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-orange-400 flex items-center gap-1.5">
+              <span>因果注意力掩码矩阵 (Causal Mask)</span>
+            </h3>
+            <p class="text-[11px] text-slate-400">行 = 当前正在计算的词，列 = 允许回看的词（灰色锁图标 = 遮住未来，不可偷看）</p>
+          </div>
+          <span id="mask-status-badge" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+            单向单行道规则
+          </span>
+        </div>
+
+        <div id="causal-mask-grid" class="overflow-x-auto">
+          <!-- 由 JS 动态渲染矩阵 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧：当前步骤白话解说与数据显微镜 (4 cols) -->
+    <section class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- 1. 当前步骤白话解说卡片 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center gap-2 mb-2">
+          <span id="step-badge-tag" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            阶段 1
+          </span>
+          <h2 id="step-title" class="text-base font-bold text-white">序列进场与向量化 (Embedding)</h2>
+        </div>
+        <p id="step-plain-desc" class="text-sm text-slate-200 leading-relaxed bg-slate-950/80 p-3.5 rounded-xl border border-slate-800">
+          <!-- 由 JS 动态更新 -->
+        </p>
+        <div id="step-key-takeaway" class="mt-2.5 text-xs text-amber-300/95 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2 flex items-start gap-2">
+          <span class="shrink-0 mt-0.5">💡</span>
+          <span id="step-key-takeaway-text">核心要点</span>
+        </div>
+      </div>
+
+      <!-- 2. 序列状态监控：Prefix vs Generated 区分标记 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2.5">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">当前序列槽位 (Sequence Slots)</h3>
+          <div class="flex items-center gap-2 text-[11px]">
+            <span class="inline-flex items-center gap-1 text-sky-300"><span class="w-2 h-2 rounded-full bg-sky-400"></span>Prefix 原始输入</span>
+            <span class="inline-flex items-center gap-1 text-emerald-300"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Generated 新生成</span>
+          </div>
+        </div>
+        <div id="sequence-slots-container" class="flex flex-wrap gap-2">
+          <!-- 由 JS 动态渲染 Token 卡片 -->
+        </div>
+        <p class="mt-2.5 text-[11px] text-slate-400">
+          点击上方任意一个 Token 格子，可在下方“数据显微镜”查看该位置携带的浮点数向量与底层 Byte 排布。
+        </p>
+      </div>
+
+      <!-- 3. 数据显微镜：浮点数向量 & 32-bit Float 字节拆解 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            数据显微镜：<span id="selected-token-label" class="text-white font-mono-code">[格1: 借]</span> 隐向量
+          </h3>
+          <span class="text-[11px] text-slate-400">点击数字查看 4 Bytes 二进制</span>
+        </div>
+
+        <!-- 模拟 4 维浮点数展示 -->
+        <div id="vector-cells-container" class="grid grid-cols-4 gap-2 mb-3">
+          <!-- 由 JS 动态渲染 -->
+        </div>
+
+        <!-- 32-bit IEEE 754 字节拆解面板 -->
+        <div id="float-binary-inspector" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-1 mb-2 pb-1.5 border-b border-slate-800">
+            <span class="font-semibold text-indigo-300">IEEE 754 Float32 物理存储拆解</span>
+            <span id="float-exact-val" class="font-mono-code text-[11px] text-slate-400">实际存储近似值: 0.230000004</span>
+          </div>
+
+          <!-- 1 + 8 + 23 位结构 -->
+          <div class="grid grid-cols-12 gap-1 text-center font-mono-code text-[11px] mb-2.5">
+            <div class="col-span-2 bg-rose-500/20 border border-rose-500/40 rounded p-1">
+              <div class="text-[9px] text-rose-300">符号(1b)</div>
+              <div id="bit-sign" class="font-bold text-white">0</div>
+            </div>
+            <div class="col-span-4 bg-amber-500/20 border border-amber-500/40 rounded p-1">
+              <div class="text-[9px] text-amber-300">指数(8b)</div>
+              <div id="bit-exp" class="font-bold text-white">01111100</div>
+            </div>
+            <div class="col-span-6 bg-emerald-500/20 border border-emerald-500/40 rounded p-1 overflow-hidden">
+              <div class="text-[9px] text-emerald-300">尾数(23b)</div>
+              <div id="bit-mantissa" class="font-bold text-white truncate">11010111000010100011111</div>
+            </div>
+          </div>
+
+          <!-- 4 个 Byte 在小端序内存中的排队 -->
+          <div class="text-[11px] text-slate-400 mb-1">小端序 (Little-Endian) 内存地址排队 (4 Bytes × 8 bits)：</div>
+          <div id="bytes-lineup-grid" class="grid grid-cols-4 gap-1.5 font-mono-code text-[10px]">
+            <!-- 由 JS 渲染 4 个 Byte -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Softmax 候选词概率分布柱状图 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2.5">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            下一步词表预测概率 (Softmax 输出)
+          </h3>
+          <span id="softmax-target-label" class="text-[11px] font-mono-code px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            预测下一个位置
+          </span>
+        </div>
+
+        <div id="candidate-bars-container" class="space-y-2.5">
+          <!-- 由 JS 动态渲染候选词概率柱状图 -->
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- 底部状态提示栏 -->
+  <footer class="border-t border-slate-800/80 bg-slate-900/60 py-2.5 px-4 text-center text-xs text-slate-400">
+    提示：可使用键盘左右方向键 <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-slate-200">←</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-slate-200">→</kbd> 切换步骤；切换到“自回归逐词生成演示”可直观看到新词吐出后拼回 Prefix 末尾的循环过程。
+  </footer>
+
+  <script>
+    /**
+     * =========================================================================
+     * 预设示例场景数据（涵盖会计分录、指代消歧、财务折旧等真实语境）
+     * =========================================================================
+     */
+    const SCENARIOS = [
+      {
+        id: 'accounting',
+        title: '会计分录接龙',
+        subtitle: '借 银行 → 预测“存”“款”',
+        prefixTokens: ['借', '银行'],
+        generatedSequence: ['存', '款'],
+        baseVectors: {
+          '借': [0.23, -0.67, 0.41, 0.88],
+          '银行': [0.54, 0.32, -0.19, 0.76],
+          '存': [0.61, 0.48, -0.12, 0.91],
+          '款': [0.65, 0.52, -0.08, 0.94]
+        },
+        // 每一步生成时的原始 Logits 分数（受 Temperature 动态缩放影响）
+        generationSteps: [
+          {
+            contextLabel: '基于 Prefix [借, 银行] 预测第 3 格',
+            chosenWord: '存',
+            candidates: [
+              { word: '存', logit: 3.4 },
+              { word: '贷', logit: 2.25 },
+              { word: '支', logit: 0.95 },
+              { word: '转', logit: 0.2 }
+            ],
+            attentionWeights: [
+              [1.0, 0.0],
+              [0.42, 0.58]
+            ]
+          },
+          {
+            contextLabel: '将 [存] 拼回序列末尾，预测第 4 格',
+            chosenWord: '款',
+            candidates: [
+              { word: '款', logit: 4.1 },
+              { word: '单', logit: 1.6 },
+              { word: '折', logit: 0.8 },
+              { word: '入', logit: 0.1 }
+            ],
+            attentionWeights: [
+              [1.0, 0.0, 0.0],
+              [0.38, 0.62, 0.0],
+              [0.25, 0.45, 0.30]
+            ]
+          }
+        ]
+      },
+      {
+        id: 'coreference',
+        title: '跨词指代消歧',
+        subtitle: 'Company bought equipment, it → is',
+        prefixTokens: ['Company', 'bought', 'equipment,', 'it'],
+        generatedSequence: ['is', 'expensive'],
+        baseVectors: {
+          'Company': [0.18, 0.72, -0.34, 0.45],
+          'bought': [-0.41, 0.29, 0.63, -0.15],
+          'equipment,': [0.79, -0.22, 0.51, 0.68],
+          'it': [0.74, -0.19, 0.48, 0.64],
+          'is': [0.31, 0.14, 0.55, 0.42],
+          'expensive': [0.66, -0.35, 0.71, 0.59]
+        },
+        generationSteps: [
+          {
+            contextLabel: '“it” 通过 Attention 锁定前文“equipment,”，预测第 5 格',
+            chosenWord: 'is',
+            candidates: [
+              { word: 'is', logit: 3.2 },
+              { word: 'was', logit: 2.5 },
+              { word: 'costs', logit: 1.4 },
+              { word: 'will', logit: 0.7 }
+            ],
+            attentionWeights: [
+              [1.0, 0.0, 0.0, 0.0],
+              [0.45, 0.55, 0.0, 0.0],
+              [0.20, 0.35, 0.45, 0.0],
+              [0.12, 0.14, 0.56, 0.18]
+            ]
+          },
+          {
+            contextLabel: '将 [is] 拼回序列末尾，预测第 6 格',
+            chosenWord: 'expensive',
+            candidates: [
+              { word: 'expensive', logit: 3.1 },
+              { word: 'depreciated', logit: 2.3 },
+              { word: 'recorded', logit: 1.5 },
+              { word: 'ready', logit: 0.6 }
+            ],
+            attentionWeights: [
+              [1.0, 0.0, 0.0, 0.0, 0.0],
+              [0.45, 0.55, 0.0, 0.0, 0.0],
+              [0.20, 0.35, 0.45, 0.0, 0.0],
+              [0.12, 0.14, 0.56, 0.18, 0.0],
+              [0.10, 0.15, 0.42, 0.18, 0.15]
+            ]
+          }
+        ]
+      },
+      {
+        id: 'depreciation',
+        title: '语义密集财务规则',
+        subtitle: '2026 Q3 折旧 → 预测“费用”“计提”',
+        prefixTokens: ['2026', 'Q3', '折旧'],
+        generatedSequence: ['费用', '计提'],
+        baseVectors: {
+          '2026': [0.12, 0.44, 0.81, -0.27],
+          'Q3': [0.19, 0.49, 0.77, -0.21],
+          '折旧': [0.85, -0.53, 0.36, 0.72],
+          '费用': [0.81, -0.48, 0.41, 0.79],
+          '计提': [0.76, -0.39, 0.52, 0.83]
+        },
+        generationSteps: [
+          {
+            contextLabel: '高密度语义 [2026, Q3, 折旧] 融合后，预测第 4 格',
+            chosenWord: '费用',
+            candidates: [
+              { word: '费用', logit: 3.5 },
+              { word: '年限', logit: 1.9 },
+              { word: '方法', logit: 1.3 },
+              { word: '金额', logit: 0.9 }
+            ],
+            attentionWeights: [
+              [1.0, 0.0, 0.0],
+              [0.46, 0.54, 0.0],
+              [0.18, 0.24, 0.58]
+            ]
+          },
+          {
+            contextLabel: '将 [费用] 拼回序列末尾，预测第 5 格',
+            chosenWord: '计提',
+            candidates: [
+              { word: '计提', logit: 3.3 },
+              { word: '分摊', logit: 2.1 },
+              { word: '核算', logit: 1.4 },
+              { word: '明细', logit: 0.5 }
+            ],
+            attentionWeights: [
+              [1.0, 0.0, 0.0, 0.0],
+              [0.46, 0.54, 0.0, 0.0],
+              [0.18, 0.24, 0.58, 0.0],
+              [0.14, 0.18, 0.41, 0.27]
+            ]
+          }
+        ]
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * 1. 单次前向推理详解步骤定义 (7步完整走通架构图)
+     * =========================================================================
+     */
+    const FORWARD_STEPS = [
+      {
+        stage: '步骤 1 / 7 · 入口向量化',
+        title: '序列进场与词向量化 (Input Embedding)',
+        activeNodes: ['node-embedding'],
+        activeConns: ['conn-in-emb', 'conn-out-emb'],
+        showLoop: false,
+        layerText: '底层入口 (第 0 层)',
+        desc: '原始输入的 Prefix（前缀序列）按顺序切分成一个个 Token 格子。每个 Token 不再是单纯的文字，而是查表映射成一串连续的浮点数向量（例如 768 维或 4096 维小数），每个小数在底层占 4 Bytes（FP32）或 2 Bytes（FP16）。',
+        takeaway: 'Embedding 里的格子装的不是“1 比 0 更多”，而是正负小数共同构成的语义坐标方向。'
+      },
+      {
+        stage: '步骤 2 / 7 · 注入顺序编号',
+        title: '叠加位置编码 (Positional Encoding)',
+        activeNodes: ['node-pos'],
+        activeConns: ['conn-emb-pos-l', 'conn-emb-pos-r'],
+        showLoop: false,
+        layerText: '底层入口 + 位置信号',
+        desc: '因为“借银行存款”和“存款借银行”词相同但顺序不同、会计含义完全相反，系统必须给每个格子的向量叠加上“第 1 格、第 2 格……”的位置编码，让序列保留严格的先后结构。',
+        takeaway: '顺序决定角色：Positional Encoding 让并行计算的模型也能分清谁先谁后。'
+      },
+      {
+        stage: '步骤 3 / 7 · 全序列混合信息 (Attention)',
+        title: '注意力接口混合全局线索 (Attention & Masked Attention)',
+        activeNodes: ['node-attention'],
+        activeConns: ['conn-pos-att-l', 'conn-pos-att-r'],
+        showLoop: false,
+        layerText: '堆叠模块 第 1 ~ N 层 (注意力)',
+        desc: '橙色注意力接口开始工作！序列里的每个位置向前面所有已出现的词发出“关注查询”，按相关度加权融合信息（例如“it”把“equipment”的权重调高）。在右侧 Decoder 中，因果掩码（Causal Mask）会遮住右边未来的格子，严格禁止偷看未生成的词。',
+        takeaway: 'Mix information 不是自己瞎编新词去外部搜索，而是在当前序列内部按权重互相通气。'
+      },
+      {
+        stage: '步骤 4 / 7 · 跨塔对齐 (Cross-Attention)',
+        title: '编码器与解码器信息对接 (Cross-Attention)',
+        activeNodes: ['node-cross-attention'],
+        activeConns: ['conn-enc-mid', 'conn-cross-enc-dec', 'conn-dec-1'],
+        showLoop: false,
+        layerText: '堆叠模块 第 1 ~ N 层 (跨序列融合)',
+        desc: '在经典的 Encoder-Decoder 架构中，左侧编码器把整段输入 Prefix 彻底读懂后，通过中间连线传给右侧解码器，让“已经生成的上文”与“原始输入条件”对齐融合。（注：现代纯解码器架构如 Llama/Qwen 则直接把 Prefix 和生成词拼在同一条序列里用 Masked Attention 统一处理）。',
+        takeaway: '每次注意力运算后都会经过 Add & Norm（残差连接+归一化），像稳压器一样防止深层网络数值失真。'
+      },
+      {
+        stage: '步骤 5 / 7 · 逐位置深化推理 (Feed-Forward)',
+        title: '各自独立推理与多层堆叠 (Element-Wise FFN × N)',
+        activeNodes: ['node-ffn'],
+        activeConns: ['conn-dec-2'],
+        showLoop: false,
+        layerText: '堆叠模块 第 N 层完成 (隐向量输出)',
+        desc: '绿色 Feed-Forward 通道让序列里的每个位置各自独立深化理解、提炼特征，互不抢道。上述“注意力互通 + 各自深化”像盖楼一样串联堆叠 N 层（Nx）。走到最后一层时，输出的就是高度浓缩全局上下文的“隐向量序列（Latent Embeddings）”。',
+        takeaway: '语义越浓缩 ≠ 维度越多，而是经过多层提炼后，同样维度的向量承载了更高阶的全局语义。'
+      },
+      {
+        stage: '步骤 6 / 7 · 词表打分与概率化 (Linear + Softmax)',
+        title: '整本词表打分与概率分布 (Linear & Softmax)',
+        activeNodes: ['node-output'],
+        activeConns: ['conn-dec-linear', 'conn-linear-soft'],
+        showLoop: false,
+        layerText: '顶层预测头 (输出层)',
+        desc: '拿着最后一个位置浓缩好的隐向量，Linear 层将其与整本词表（数万个候选词）逐一算匹配度，再经 Softmax 转换成百分比概率。因为前文语境指向明确，“存”或“is”等最契合的词得分远高于无关词。',
+        takeaway: '调节左侧的 Temperature 滑块，可以实时看到概率分布变得更集中（严谨）或更平缓（发散）。'
+      },
+      {
+        stage: '步骤 7 / 7 · 选词吐出并回流 (Autoregressive Loop)',
+        title: '定下新词并拼回序列末尾 (自回归循环)',
+        activeNodes: ['node-output', 'node-embedding'],
+        activeConns: ['conn-autoregressive-loop'],
+        showLoop: true,
+        layerText: '自回归循环 (第 t+1 轮准备)',
+        desc: '系统按概率选出当前最佳候选词（标记为 Generated 新生成词），将其正式吐出，并顺着右侧蓝色虚线回流拼接到已有序列的末尾！下一轮推理时，这个新词就会成为新的已知条件，继续预测再下一个词，直到输出结束符（EOS）。',
+        takeaway: '“看前文 → 吐一词 → 拼回去 → 再看新前文吐下一词”，这就是 Generative（生成式）的本质。'
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * 2. 自回归逐词生成演示步骤定义 (演示连续两轮吐词与回流)
+     * =========================================================================
+     */
+    const AUTOREGRESSIVE_STEPS = [
+      {
+        stage: '自回归 第 1 轮 · 读取原始 Prefix',
+        title: '预填充阶段 (Prefill)：一次性消化 Prefix 前缀',
+        activeNodes: ['node-embedding', 'node-pos', 'node-attention'],
+        activeConns: ['conn-in-emb', 'conn-out-emb', 'conn-emb-pos-l', 'conn-emb-pos-r', 'conn-pos-att-r'],
+        showLoop: false,
+        genCount: 0,
+        genRoundIndex: 0,
+        layerText: 'Prefill 阶段 · 缓存 Prefix 状态',
+        desc: '模型收到用户给定的原始 Prefix（蓝色标记槽位）。系统边界标记明确区分出这些是“已知输入条件”，引擎一次性并行算完它们的注意力状态并存入 KV Cache，准备开始接龙。',
+        takeaway: 'Prefix 是现成给定的，因此 Prefill 阶段可以并行计算，速度极快。'
+      },
+      {
+        stage: '自回归 第 1 轮 · 吐出第 1 个新词',
+        title: '解码第 1 步 (Decode 1)：算出概率并选出第 1 个生成词',
+        activeNodes: ['node-ffn', 'node-output'],
+        activeConns: ['conn-dec-2', 'conn-dec-linear', 'conn-linear-soft'],
+        showLoop: false,
+        genCount: 1,
+        genRoundIndex: 0,
+        layerText: 'Decode 第 1 步 · 吐出新 Token',
+        desc: '经过多层浓缩后，顶层 Softmax 算出候选词概率，选出最合理的第 1 个新词（绿色标记槽位）。注意看下方序列槽位：新生成的词已经带着“Generated”身份出现在 Prefix 后面了！',
+        takeaway: '新生成的词在时间上刚刚诞生，之前的任何位置都没有偷看过它。'
+      },
+      {
+        stage: '自回归 第 2 轮 · 回流并融合新词',
+        title: '回流拼接 (Loop Back)：新词并入序列，Masked Attention 更新',
+        activeNodes: ['node-embedding', 'node-attention', 'node-cross-attention'],
+        activeConns: ['conn-autoregressive-loop', 'conn-pos-att-r', 'conn-dec-1'],
+        showLoop: true,
+        genCount: 1,
+        genRoundIndex: 1,
+        layerText: 'Decode 第 2 步 · 新词回流参与计算',
+        desc: '刚才吐出的第 1 个新词顺着右侧蓝色虚线回流到输入端，正式成为前文的一部分！现在序列长度增加了 1 格，新位置通过 Masked Attention 回看所有 Prefix 和刚才的新词，融合出更完整的语境。',
+        takeaway: '因果掩码矩阵现在多了一行：第 1 个新词可以回看所有前缀，但依然不能看还没诞生的第 2 个词。'
+      },
+      {
+        stage: '自回归 第 2 轮 · 吐出第 2 个新词',
+        title: '解码第 2 步 (Decode 2)：顺着接龙吐出第 2 个新词',
+        activeNodes: ['node-ffn', 'node-output'],
+        activeConns: ['conn-dec-2', 'conn-dec-linear', 'conn-linear-soft', 'conn-autoregressive-loop'],
+        showLoop: true,
+        genCount: 2,
+        genRoundIndex: 1,
+        layerText: 'Decode 第 2 步 · 连续接龙完成',
+        desc: '因为上一步刚刚把第 1 个新词并入前文，现在模型顺理成章地算出第 2 个新词的最高概率（例如“借银行存”之后高概率接“款”）。如此一词接一词循环往复，直到模型输出结束标记（EOS）。',
+        takeaway: '每生成 1 个词就走一遍 Decode 并追加到末尾，这就是自回归大模型逐字蹦出答案的完整闭环。'
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * 全局状态管理
+     * =========================================================================
+     */
+    let state = {
+      mode: 'forward',          // 'forward' | 'autoregressive'
+      scenarioIndex: 0,         // 当前选中的示例索引
+      stepIndex: 0,             // 当前步骤索引
+      selectedTokenIdx: 0,      // 当前数据显微镜选中的 Token 索引
+      selectedDimIdx: 0,        // 当前选中的向量维度索引 (0~3)
+      temperature: 0.3,         // 采样温度
+      autoPlayTimer: null       // 自动播放定时器
+    };
+
+    /**
+     * =========================================================================
+     * 工具函数：将浮点数精准拆解为 IEEE 754 Float32 的 32 个 bit 与 4 个 Byte
+     * =========================================================================
+     */
+    function floatToIEEE754(num) {
+      const buffer = new ArrayBuffer(4);
+      const view = new DataView(buffer);
+      // 大端序写入获取标准 [符号(1) + 指数(8) + 尾数(23)] 位序
+      view.setFloat32(0, num, false);
+      const exactStored = view.getFloat32(0, false);
+
+      let bits32 = '';
+      const bigEndianBytes = [];
+      for (let i = 0; i < 4; i++) {
+        const byteVal = view.getUint8(i);
+        const binStr = byteVal.toString(2).padStart(8, '0');
+        bits32 += binStr;
+        bigEndianBytes.push({
+          bin: binStr,
+          hex: '0x' + byteVal.toString(16).toUpperCase().padStart(2, '0')
+        });
+      }
+
+      // 小端序 (Little-Endian, Windows/x86 常见) 内存排队顺序：低位 Byte 在低地址
+      const littleEndianBytes = [...bigEndianBytes].reverse();
+
+      return {
+        exactStored: exactStored.toPrecision(9),
+        sign: bits32[0],
+        exponent: bits32.slice(1, 9),
+        mantissa: bits32.slice(9, 32),
+        littleEndianBytes
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 工具函数：根据 Temperature 计算 Softmax 概率分布
+     * =========================================================================
+     */
+    function computeSoftmax(candidates, temperature) {
+      const t = Math.max(0.05, parseFloat(temperature));
+      const scaled = candidates.map(c => c.logit / t);
+      const maxVal = Math.max(...scaled);
+      const exps = scaled.map(v => Math.exp(v - maxVal));
+      const sumExp = exps.reduce((a, b) => a + b, 0);
+      return candidates.map((c, idx) => ({
+        word: c.word,
+        prob: (exps[idx] / sumExp) * 100
+      }));
+    }
+
+    /**
+     * =========================================================================
+     * 交互控制函数
+     * =========================================================================
+     */
+    function getStepsList() {
+      return state.mode === 'forward' ? FORWARD_STEPS : AUTOREGRESSIVE_STEPS;
+    }
+
+    function switchMode(newMode) {
+      stopAutoPlay();
+      state.mode = newMode;
+      state.stepIndex = 0;
+
+      const btnFwd = document.getElementById('mode-forward-btn');
+      const btnAuto = document.getElementById('mode-autoregressive-btn');
+
+      if (newMode === 'forward') {
+        btnFwd.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow';
+        btnAuto.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white';
+      } else {
+        btnAuto.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-indigo-600 text-white shadow';
+        btnFwd.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white';
+      }
+      renderAll();
+    }
+
+    function selectScenario(idx) {
+      stopAutoPlay();
+      state.scenarioIndex = idx;
+      state.stepIndex = 0;
+      state.selectedTokenIdx = 0;
+      state.selectedDimIdx = 0;
+      renderAll();
+    }
+
+    function nextStep() {
+      const steps = getStepsList();
+      if (state.stepIndex < steps.length - 1) {
+        state.stepIndex++;
+      } else {
+        state.stepIndex = 0; // 循环回到第一步，方便连续观看
+      }
+      renderAll();
+    }
+
+    function prevStep() {
+      if (state.stepIndex > 0) {
+        state.stepIndex--;
+        renderAll();
+      }
+    }
+
+    function resetDemo() {
+      stopAutoPlay();
+      state.stepIndex = 0;
+      state.selectedTokenIdx = 0;
+      state.selectedDimIdx = 0;
+      renderAll();
+    }
+
+    function toggleAutoPlay() {
+      if (state.autoPlayTimer) {
+        stopAutoPlay();
+      } else {
+        const icon = document.getElementById('autoplay-icon');
+        const text = document.getElementById('autoplay-text');
+        const btn = document.getElementById('btn-autoplay');
+        icon.textContent = '⏸';
+        text.textContent = '暂停播放';
+        btn.className = 'px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5';
+
+        state.autoPlayTimer = setInterval(() => {
+          nextStep();
+        }, 2800);
+      }
+    }
+
+    function stopAutoPlay() {
+      if (state.autoPlayTimer) {
+        clearInterval(state.autoPlayTimer);
+        state.autoPlayTimer = null;
+      }
+      const icon = document.getElementById('autoplay-icon');
+      const text = document.getElementById('autoplay-text');
+      const btn = document.getElementById('btn-autoplay');
+      if (icon && text && btn) {
+        icon.textContent = '▶';
+        text.textContent = '自动播放';
+        btn.className = 'px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5';
+      }
+    }
+
+    function updateTemperature(val) {
+      state.temperature = parseFloat(val);
+      let desc = '均衡';
+      if (state.temperature <= 0.4) desc = '严谨';
+      else if (state.temperature >= 1.0) desc = '发散';
+      document.getElementById('temp-value-label').textContent = `${state.temperature.toFixed(2)} (${desc})`;
+      renderSoftmaxBars();
+    }
+
+    function selectTokenSlot(idx) {
+      state.selectedTokenIdx = idx;
+      renderSequenceSlots();
+      renderDataMicroscope();
+    }
+
+    function selectVectorDim(dimIdx) {
+      state.selectedDimIdx = dimIdx;
+      renderDataMicroscope();
+    }
+
+    /**
+     * =========================================================================
+     * 渲染函数群
+     * =========================================================================
+     */
+    function renderScenarios() {
+      const container = document.getElementById('scenario-list');
+      container.innerHTML = SCENARIOS.map((sc, idx) => {
+        const active = idx === state.scenarioIndex;
+        return `
+          <button onclick="selectScenario(${idx})"
+            class="text-left p-2.5 rounded-xl border transition-all ${
+              active
+                ? 'bg-indigo-600/20 border-indigo-500 text-white shadow-sm'
+                : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800/50'
+            }">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold">${sc.title}</span>
+              ${active ? '<span class="w-2 h-2 rounded-full bg-indigo-400"></span>' : ''}
+            </div>
+            <div class="text-[11px] font-mono-code text-slate-400 mt-1 truncate">${sc.subtitle}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderArchitectureSVG() {
+      const steps = getStepsList();
+      const currentStep = steps[state.stepIndex];
+
+      // 更新顶部层数提示
+      document.getElementById('layer-indicator').textContent = currentStep.layerText;
+
+      // 所有可高亮节点 ID
+      const allNodes = [
+        'node-embedding',
+        'node-pos',
+        'node-attention',
+        'node-cross-attention',
+        'node-ffn',
+        'node-output'
+      ];
+
+      allNodes.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('glow-orange', 'glow-green', 'glow-blue');
+        if (currentStep.activeNodes.includes(id)) {
+          el.style.opacity = '1';
+          if (id.includes('attention')) el.classList.add('glow-orange');
+          else if (id === 'node-output' || id === 'node-pos') el.classList.add('glow-blue');
+          else el.classList.add('glow-green');
+        } else {
+          el.style.opacity = '0.45';
+        }
+      });
+
+      // 所有连线 ID
+      const allConns = [
+        'conn-in-emb', 'conn-out-emb',
+        'conn-emb-pos-l', 'conn-emb-pos-r',
+        'conn-pos-att-l', 'conn-pos-att-r',
+        'conn-enc-mid', 'conn-cross-enc-dec',
+        'conn-dec-1', 'conn-dec-2',
+        'conn-dec-linear', 'conn-linear-soft'
+      ];
+
+      allConns.forEach(id => {
+        const line = document.getElementById(id);
+        if (!line) return;
+        if (currentStep.activeConns.includes(id)) {
+          line.setAttribute('stroke', '#f97316');
+          line.setAttribute('stroke-width', '2.8');
+          line.classList.add('animate-flow');
+        } else {
+          line.setAttribute('stroke', '#475569');
+          line.setAttribute('stroke-width', '1.8');
+          line.classList.remove('animate-flow');
+        }
+      });
+
+      // 自回归循环虚线高亮控制
+      const loopPath = document.getElementById('conn-autoregressive-loop');
+      const loopLabel = document.getElementById('loop-label');
+      if (currentStep.showLoop) {
+        loopPath.setAttribute('opacity', '1');
+        loopPath.setAttribute('stroke-width', '3');
+        loopPath.classList.add('animate-flow');
+        loopLabel.setAttribute('opacity', '1');
+      } else {
+        loopPath.setAttribute('opacity', '0.28');
+        loopPath.setAttribute('stroke-width', '2');
+        loopPath.classList.remove('animate-flow');
+        loopLabel.setAttribute('opacity', '0.45');
+      }
+    }
+
+    function getActiveTokensList() {
+      const scenario = SCENARIOS[state.scenarioIndex];
+      const steps = getStepsList();
+      const currentStep = steps[state.stepIndex];
+
+      let genCount = 0;
+      if (state.mode === 'forward') {
+        // 单次前向详解的最后一步展示吐出第 1 个新词
+        genCount = state.stepIndex === steps.length - 1 ? 1 : 0;
+      } else {
+        genCount = currentStep.genCount || 0;
+      }
+
+      const tokens = [];
+      scenario.prefixTokens.forEach((t, i) => {
+        tokens.push({ text: t, type: 'prefix', index: i + 1 });
+      });
+      for (let g = 0; g < genCount; g++) {
+        if (scenario.generatedSequence[g]) {
+          tokens.push({
+            text: scenario.generatedSequence[g],
+            type: 'generated',
+            index: scenario.prefixTokens.length + g + 1
+          });
+        }
+      }
+      return tokens;
+    }
+
+    function renderCausalMaskMatrix() {
+      const tokens = getActiveTokensList();
+      const n = tokens.length;
+      const scenario = SCENARIOS[state.scenarioIndex];
+      const steps = getStepsList();
+      const currentStep = steps[state.stepIndex];
+      const roundIdx = state.mode === 'autoregressive' ? (currentStep.genRoundIndex || 0) : 0;
+      const weightTable = scenario.generationSteps[roundIdx]?.attentionWeights || [];
+
+      const isAttentionStep = currentStep.activeNodes.includes('node-attention');
+      const badge = document.getElementById('mask-status-badge');
+      badge.textContent = isAttentionStep ? '⚡ 当前正执行掩码混合' : '单向单行道规则';
+      badge.className = isAttentionStep
+        ? 'text-[11px] px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40 font-medium'
+        : 'text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700';
+
+      let html = `<table class="w-full text-center border-collapse text-xs font-mono-code">`;
+      // 表头
+      html += `<thead><tr><th class="p-1.5 text-[10px] text-slate-500 text-left">当前词 \\ 看向</th>`;
+      tokens.forEach(tok => {
+        const color = tok.type === 'prefix' ? 'text-sky-300' : 'text-emerald-300';
+        html += `<th class="p-1.5 ${color} font-semibold truncate max-w-[72px]">格${tok.index}:${tok.text}</th>`;
+      });
+      html += `</tr></thead><tbody>`;
+
+      // 矩阵行
+      for (let r = 0; r < n; r++) {
+        const rowTok = tokens[r];
+        const rowColor = rowTok.type === 'prefix' ? 'text-sky-300' : 'text-emerald-300';
+        html += `<tr class="border-t border-slate-800/80">`;
+        html += `<td class="p-1.5 text-left font-semibold ${rowColor} whitespace-nowrap">格${rowTok.index}: ${rowTok.text}</td>`;
+
+        for (let c = 0; c < n; c++) {
+          if (c <= r) {
+            // 允许回看（下三角及对角线）
+            const w = (weightTable[r] && weightTable[r][c] !== undefined)
+              ? weightTable[r][c]
+              : Number((1 / (r + 1)).toFixed(2));
+            const intensity = Math.min(0.85, Math.max(0.18, w));
+            html += `
+              <td class="p-1">
+                <div class="rounded-md py-1 px-1.5 border border-orange-500/40 text-white font-semibold"
+                     style="background-color: rgba(249, 115, 22, ${intensity});"
+                     title="允许融合信息，注意力权重约 ${(w * 100).toFixed(0)}%">
+                  ${(w * 100).toFixed(0)}%
+                </div>
+              </td>
+            `;
+          } else {
+            // 遮住未来（上三角）
+            html += `
+              <td class="p-1">
+                <div class="rounded-md py-1 px-1.5 bg-slate-950/90 border border-slate-800 text-slate-600"
+                     title="因果掩码遮罩：未来位置尚未发生，不可偷看">
+                  🔒 遮罩
+                </div>
+              </td>
+            `;
+          }
+        }
+        html += `</tr>`;
+      }
+      html += `</tbody></table>`;
+      document.getElementById('causal-mask-grid').innerHTML = html;
+    }
+
+    function renderStepExplanation() {
+      const steps = getStepsList();
+      const current = steps[state.stepIndex];
+
+      document.getElementById('step-counter-badge').textContent = `步骤 ${state.stepIndex + 1} / ${steps.length}`;
+      const pct = ((state.stepIndex + 1) / steps.length) * 100;
+      document.getElementById('step-progress-bar').style.width = `${pct}%`;
+
+      document.getElementById('btn-prev').disabled = state.stepIndex === 0;
+
+      document.getElementById('step-badge-tag').textContent = current.stage;
+      document.getElementById('step-title').textContent = current.title;
+      document.getElementById('step-plain-desc').textContent = current.desc;
+      document.getElementById('step-key-takeaway-text').textContent = current.takeaway;
+    }
+
+    function renderSequenceSlots() {
+      const tokens = getActiveTokensList();
+      if (state.selectedTokenIdx >= tokens.length) {
+        state.selectedTokenIdx = tokens.length - 1;
+      }
+
+      const container = document.getElementById('sequence-slots-container');
+      container.innerHTML = tokens.map((tok, idx) => {
+        const isSelected = idx === state.selectedTokenIdx;
+        const isPrefix = tok.type === 'prefix';
+
+        const baseStyle = isPrefix
+          ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
+          : 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200';
+        const ringStyle = isSelected ? 'ring-2 ring-amber-400 scale-[1.03]' : 'opacity-85 hover:opacity-100';
+
+        return `
+          <button onclick="selectTokenSlot(${idx})"
+            class="px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${baseStyle} ${ringStyle}">
+            <div class="text-[10px] font-mono-code opacity-80 flex items-center justify-between gap-2">
+              <span>格 ${tok.index}</span>
+              <span class="px-1 rounded text-[9px] ${isPrefix ? 'bg-sky-500/20 text-sky-300' : 'bg-emerald-500/30 text-emerald-300'}">
+                ${isPrefix ? 'Prefix' : 'New'}
+              </span>
+            </div>
+            <div class="text-sm font-bold mt-0.5 text-white">${tok.text}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderDataMicroscope() {
+      const tokens = getActiveTokensList();
+      const activeTok = tokens[state.selectedTokenIdx] || tokens[0];
+      const scenario = SCENARIOS[state.scenarioIndex];
+
+      // 根据当前推理阶段，对原始向量做轻微上下文融合数值变化，体现“越往上层越浓缩”
+      const baseVec = scenario.baseVectors[activeTok.text] || [0.23, -0.67, 0.04, 0.88];
+      const shiftFactor = (state.stepIndex + 1) * 0.03;
+      const currentVec = baseVec.map((v, i) => {
+        if (state.stepIndex === 0) return v;
+        const delta = ((i % 2 === 0 ? 1 : -1) * shiftFactor);
+        return Number((v + delta).toFixed(2));
+      });
+
+      document.getElementById('selected-token-label').textContent = `[格${activeTok.index}: ${activeTok.text}]`;
+
+      // 渲染 4 个浮点数维度按钮
+      const vecContainer = document.getElementById('vector-cells-container');
+      vecContainer.innerHTML = currentVec.map((val, dIdx) => {
+        const selected = dIdx === state.selectedDimIdx;
+        return `
+          <button onclick="selectVectorDim(${dIdx})"
+            class="p-2 rounded-xl border font-mono-code text-center transition-all ${
+              selected
+                ? 'bg-indigo-600/30 border-indigo-400 text-white shadow-sm'
+                : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+            }">
+            <div class="text-[10px] text-slate-400">维度 d${dIdx + 1}</div>
+            <div class="text-xs sm:text-sm font-bold mt-0.5 ${val >= 0 ? 'text-emerald-300' : 'text-rose-300'}">
+              ${val >= 0 ? '+' + val.toFixed(2) : val.toFixed(2)}
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      // 拆解选中维度的 32-bit Float 二进制字节
+      const targetFloat = currentVec[state.selectedDimIdx] ?? currentVec[0];
+      const ieee = floatToIEEE754(targetFloat);
+
+      document.getElementById('float-exact-val').textContent = `实际存储近似值: ${ieee.exactStored}`;
+      document.getElementById('bit-sign').textContent = ieee.sign;
+      document.getElementById('bit-exp').textContent = ieee.exponent;
+      document.getElementById('bit-mantissa').textContent = ieee.mantissa;
+
+      const bytesGrid = document.getElementById('bytes-lineup-grid');
+      bytesGrid.innerHTML = ieee.littleEndianBytes.map((b, bIdx) => {
+        const addr = '0x100' + bIdx;
+        return `
+          <div class="bg-slate-900 border border-slate-800 rounded-lg p-1.5 text-center">
+            <div class="text-[9px] text-slate-500">${addr} · Byte ${bIdx + 1}</div>
+            <div class="text-amber-300 font-semibold mt-0.5 tracking-tight">${b.bin}</div>
+            <div class="text-[9px] text-indigo-400 mt-0.5">${b.hex}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSoftmaxBars() {
+      const scenario = SCENARIOS[state.scenarioIndex];
+      const steps = getStepsList();
+      const currentStep = steps[state.stepIndex];
+      const roundIdx = state.mode === 'autoregressive' ? (currentStep.genRoundIndex || 0) : 0;
+      const genStepData = scenario.generationSteps[roundIdx] || scenario.generationSteps[0];
+
+      document.getElementById('softmax-target-label').textContent = genStepData.contextLabel;
+
+      const probs = computeSoftmax(genStepData.candidates, state.temperature);
+      const container = document.getElementById('candidate-bars-container');
+
+      container.innerHTML = probs.map((item, idx) => {
+        const isTop = idx === 0;
+        const barColor = isTop
+          ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+          : 'bg-slate-600';
+        const textColor = isTop ? 'text-emerald-300 font-bold' : 'text-slate-300';
+
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-mono-code ${textColor} flex items-center gap-1.5">
+                <span>候选词「${item.word}」</span>
+                ${isTop ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">最高概率入选</span>' : ''}
+              </span>
+              <span class="font-mono-code ${textColor}">${item.prob.toFixed(1)}%</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+              <div class="h-full ${barColor} transition-all duration-300 rounded-full" style="width: ${Math.max(2, item.prob)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderScenarios();
+      renderArchitectureSVG();
+      renderCausalMaskMatrix();
+      renderStepExplanation();
+      renderSequenceSlots();
+      renderDataMicroscope();
+      renderSoftmaxBars();
+    }
+
+    // 键盘左右方向键快捷步进
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') nextStep();
+      if (e.key === 'ArrowLeft') prevStep();
+    });
+
+    // 页面加载完成后初始化渲染
+    window.onload = function () {
+      renderAll();
+    };
+  </script>
+</body>
+</html>
