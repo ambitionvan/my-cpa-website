@@ -57,3 +57,9 @@ article.post .meta{color:var(--muted);font-size:14px}article.post h2{font-size:2
 .crumb{font-size:14px}
 footer{background:var(--navy);color:#94a3b8;font-size:14px;padding:30px 0}footer b{color:#fff}footer a{color:#cbd5e1}
 footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.promo-fly{background:#b45309;color:#fff;overflow:hidden;white-space:nowrap;padding:9px 0;font-weight:700;font-size:15px}
+.promo-fly .track{display:inline-block;padding-left:100%;animation:promo-scroll 28s linear infinite}
+.promo-fly:hover .track{animation-play-state:paused}
+.promo-fly a{color:#fff;text-decoration:underline}
+@keyframes promo-scroll{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){.promo-fly .track{animation:none;padding-left:16px}}
